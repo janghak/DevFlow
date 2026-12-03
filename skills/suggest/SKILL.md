@@ -34,7 +34,7 @@ python3 -I {{DEVFLOW}}/bin/jira_fetch.py --config
   "area": "기능 영역 (예: 로그인, 결제, 상품상세. 여러 영역이면 공통. 기존 제안의 영역 이름을 재사용)",
   "project": "<repo 폴더 이름>",
   "category": "<categories 중 하나>",
-  "priority": "high | medium | low",
+  "priority": "P1 | P2 | P3 | P4 | P5",
   "effort": "S | M | L",
   "problem": "무엇이 문제인가 (현상/위험)",
   "evidence": [{"file": "path/to/File.kt", "line": 120, "note": "근거 설명"}],
@@ -51,6 +51,7 @@ python3 -I {{DEVFLOW}}/bin/jira_fetch.py --config
   "note": ""
 }
 ```
+   - `priority`: P1 지금 바로(크래시·보안 사고·데이터 손실 위험), P2 다음 배포 안에(사용자가 겪는 오류·보안 위험), P3 계획해서(품질·성능 개선), P4 여유 있을 때(작은 개선), P5 참고·보류(확인 후 판단).
    - `id` 는 날짜 + 순번, 기존 id 와 겹치지 않게.
    - JSON 은 Python 으로 읽고-추가-저장해 깨지지 않게 한다 (`json.load` → append → `json.dump(ensure_ascii=False, indent=2)`).
 4. 표로 요약(제목, 카테고리, 우선순위, 규모)하고, 검토는 대시보드 **개선 제안** 탭에서 한다고 안내한다.

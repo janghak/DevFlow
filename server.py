@@ -290,7 +290,7 @@ SUGGEST_SCHEMA = {
             "title": {"type": "string"},
             "area": {"type": "string"},  # 기능 영역(화면·서비스 단위). 대시보드 영역 필터에 쓴다
             "category": {"type": "string"},  # enum 은 실행할 때 설정값으로 채운다
-            "priority": {"type": "string", "enum": ["high", "medium", "low"]},
+            "priority": {"type": "string", "enum": ["P1", "P2", "P3", "P4", "P5"]},
             "effort": {"type": "string", "enum": ["S", "M", "L"]},
             "problem": {"type": "string"},
             "evidence": {"type": "array", "minItems": 1, "items": {
@@ -311,7 +311,8 @@ SUGGEST_SCHEMA = {
 
 
 AREA_RULE = ("area 는 제안이 속한 기능 영역 이름이다 (예: 로그인, 결제, 상품상세, 검색). 화면·서비스 단위로 짧게 쓰고, "
-             "여러 영역에 걸치면 '공통'. 기존 제안에 같은 영역이 있으면 그 이름을 그대로 쓴다.")
+             "여러 영역에 걸치면 '공통'. 기존 제안에 같은 영역이 있으면 그 이름을 그대로 쓴다. "
+             "priority 는 P1 지금 바로(크래시·보안 사고·데이터 손실 위험), P2 다음 배포 안에(사용자가 겪는 오류·보안 위험), P3 계획해서(품질·성능 개선), P4 여유 있을 때(작은 개선), P5 참고·보류(확인 후 판단).")
 
 
 def suggest_schema():

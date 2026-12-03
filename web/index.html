@@ -36,9 +36,14 @@
   .tile span { color: var(--muted); font-size: 13px; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
   .card h3 { margin: 6px 0 8px; font-size: 15px; }
+  details.card > summary { cursor: pointer; list-style: none; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary h3::before { content: "▸ "; color: var(--muted, #888); }
+  details.card[open] > summary h3::before { content: "▾ "; }
+  details.card:not([open]) > summary h3 { margin-bottom: 0; }
   .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 12px; }
   .badge { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--line); color: var(--text); }
-  .b-high { background: var(--bad-soft); color: var(--bad); } .b-medium { background: var(--warn-soft); color: var(--warn); } .b-low { background: var(--good-soft); color: var(--good); }
+  .b-high, .b-P1, .b-P2 { background: var(--bad-soft); color: var(--bad); } .b-medium, .b-P3 { background: var(--warn-soft); color: var(--warn); } .b-low, .b-P4, .b-P5 { background: var(--good-soft); color: var(--good); }
   .b-app { background: var(--accent-soft); color: var(--accent); } .b-ax { background: var(--ax-soft); color: var(--ax); }
   .b-status { background: transparent; border: 1px solid var(--line); color: var(--muted); font-weight: 500; }
   dl { margin: 8px 0 0; display: grid; grid-template-columns: 72px 1fr; gap: 4px 12px; }
@@ -120,8 +125,11 @@ const STATUS = {
   ticketed: "Jira 생성됨", in_progress: "작업 중", done: "완료",
   committed: "커밋됨", pushed: "푸시됨", pr: "PR 올림", error: "오류"
 };
+// P1~P5 가 현재 체계. high/medium/low 는 이전에 저장된 제안용
 const PRIORITY = { high: "높음", medium: "보통", low: "낮음" };
-const ORDER = { high: 0, medium: 1, low: 2 };
+const ORDER = { P1: 0, high: 1, P2: 1, medium: 2, P3: 2, P4: 3, low: 3, P5: 4 };
+const byPriority = (a, b) => (ORDER[a.priority] ?? 5) - (ORDER[b.priority] ?? 5) || (EFFORT[a.effort] ?? 3) - (EFFORT[b.effort] ?? 3);
+const opened = new Set();  // 펼친 제안 id. 다시 그려도 유지
 const EFFORT = { S: 0, M: 1, L: 2 };
 let data = { worklog: [], suggestions: [] };
 // 선택한 탭은 주소의 #해시로 남겨 새로고침해도 유지한다
@@ -162,14 +170,16 @@ async function patch(id, body) {
 
 const topSuggestions = () => data.suggestions
   .filter(s => s.status === "proposed")
-  .sort((a, b) => (ORDER[a.priority] ?? 3) - (ORDER[b.priority] ?? 3) || (EFFORT[a.effort] ?? 3) - (EFFORT[b.effort] ?? 3))
+  .sort(byPriority)
   .slice(0, 3);
 
 function suggestionCard(s, compact = false) {
   const evidence = (s.evidence || []).map(e =>
     `<div><code>${esc(e.file)}${e.line ? ":" + esc(e.line) : ""}</code> ${esc(e.note)}</div>`).join("");
   const jira = s.jiraKey ? ` · <a href="${esc(data.jiraBase)}/browse/${esc(s.jiraKey)}" target="_blank" rel="noopener">${esc(s.jiraKey)}</a>` : "";
-  return `<article class="card">
+  const tag = compact ? "article" : "details";
+  return `<${tag} class="card" data-sid="${esc(s.id)}" ${!compact && opened.has(s.id) ? "open" : ""}>
+    ${compact ? "" : "<summary>"}
     <div class="meta">
       <span class="badge b-${esc(s.priority)}">${esc(PRIORITY[s.priority] || s.priority)}</span>
       ${s.area ? `<span class="badge">${esc(s.area)}</span>` : ""}
@@ -179,6 +189,7 @@ function suggestionCard(s, compact = false) {
       <span>${esc(s.id)}${jira}</span>
     </div>
     <h3>${esc(s.title)}</h3>
+    ${compact ? "" : "</summary>"}
     <dl>
       <dt>문제</dt><dd>${esc(s.problem)}</dd>
       ${compact ? "" : `<dt>근거</dt><dd>${evidence || "-"}</dd>`}
@@ -194,7 +205,7 @@ function suggestionCard(s, compact = false) {
         <input data-key placeholder="Jira 키 (PROJ-1234)" value="${esc(s.jiraKey || "")}" aria-label="생성한 Jira 키"></label>
       <button class="btn" data-act="key">키 저장</button>
     </div>
-  </article>`;
+  </${tag}>`;
 }
 
 function caseCard(w, index, total) {
@@ -256,7 +267,7 @@ function renderSuggest() {
   const areas = [...new Set(data.suggestions.map(areaOf))].sort((a, b) => (a === NO_AREA) - (b === NO_AREA) || a.localeCompare(b, "ko"));
   const list = data.suggestions.filter(s =>
     (!filter.status || s.status === filter.status) && (!filter.category || s.category === filter.category)
-    && (!filter.area || areaOf(s) === filter.area));
+    && (!filter.area || areaOf(s) === filter.area)).sort(byPriority);
   const chips = [["proposed", "검토 대기"], ["accepted", "채택"], ["ticketed", "Jira 생성됨"], ["in_progress", "작업 중"], ["done", "완료"], ["rejected", "거절"], ["", "전체"]];
   app.innerHTML = `
     <section class="card" aria-labelledby="run-title">
@@ -270,6 +281,7 @@ function renderSuggest() {
       <p class="meta">코드를 읽기만 하고 수정하지 않습니다 · 보통 수 분~수십 분 · 선택한 AI 서비스의 사용량이 발생합니다</p>
     </section>
     <div class="filters">
+      <button class="chip" data-fold="open">모두 펼치기</button><button class="chip" data-fold="close">모두 접기</button>
       ${chips.map(([v, l]) => `<button class="chip ${filter.status === v ? "on" : ""}" data-status="${v}">${l} ${v ? data.suggestions.filter(s => s.status === v).length : data.suggestions.length}</button>`).join("")}
       <select id="area" aria-label="영역"><option value="">모든 영역</option>${areas.map(a => `<option ${filter.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
       <select id="cat" aria-label="카테고리"><option value="">모든 카테고리</option>${cats.map(c => `<option ${filter.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
@@ -896,6 +908,11 @@ app.addEventListener("click", async e => {
     if (ok) document.getElementById("j-status").textContent = `연결 성공: ${ok.name || "확인됨"}`;
     return;
   }
+  const fold = e.target.closest("[data-fold]");
+  if (fold) {
+    document.querySelectorAll("details.card[data-sid]").forEach(d => { d.open = fold.dataset.fold === "open"; });
+    return;
+  }
   const chip = e.target.closest("[data-status]");
   if (chip) { filter.status = chip.dataset.status; return render(); }
   const btn = e.target.closest("button[data-act]");
@@ -913,6 +930,11 @@ app.addEventListener("click", async e => {
     catch { toast("복사 실패: 브라우저 권한을 확인하세요"); }
   }
 });
+// toggle 은 버블링되지 않아 캡처로 받는다
+app.addEventListener("toggle", e => {
+  const id = e.target.dataset?.sid;
+  if (id) e.target.open ? opened.add(id) : opened.delete(id);
+}, true);
 app.addEventListener("change", async e => {
   if (e.target.id === "cat") { filter.category = e.target.value; render(); }
   if (e.target.id === "area") { filter.area = e.target.value; render(); }
