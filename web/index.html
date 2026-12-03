@@ -127,7 +127,7 @@ let data = { worklog: [], suggestions: [] };
 // 선택한 탭은 주소의 #해시로 남겨 새로고침해도 유지한다
 const TABS = ["today", "suggest", "jira", "work", "settings"];
 let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "today";
-let filter = { status: "proposed", category: "" };
+let filter = { status: "proposed", category: "", area: "" };
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = document.getElementById("app");
@@ -172,6 +172,7 @@ function suggestionCard(s, compact = false) {
   return `<article class="card">
     <div class="meta">
       <span class="badge b-${esc(s.priority)}">${esc(PRIORITY[s.priority] || s.priority)}</span>
+      ${s.area ? `<span class="badge">${esc(s.area)}</span>` : ""}
       <span class="badge">${esc(s.category)}</span>
       <span class="badge">규모 ${esc(s.effort)}</span>
       <span class="badge b-status">${esc(STATUS[s.status] || s.status)}</span>
@@ -250,8 +251,12 @@ function renderToday() {
 
 function renderSuggest() {
   const cats = [...new Set(data.suggestions.map(s => s.category).filter(Boolean))].sort();
+  const NO_AREA = "영역 없음";
+  const areaOf = s => s.area || NO_AREA;
+  const areas = [...new Set(data.suggestions.map(areaOf))].sort((a, b) => (a === NO_AREA) - (b === NO_AREA) || a.localeCompare(b, "ko"));
   const list = data.suggestions.filter(s =>
-    (!filter.status || s.status === filter.status) && (!filter.category || s.category === filter.category));
+    (!filter.status || s.status === filter.status) && (!filter.category || s.category === filter.category)
+    && (!filter.area || areaOf(s) === filter.area));
   const chips = [["proposed", "검토 대기"], ["accepted", "채택"], ["ticketed", "Jira 생성됨"], ["in_progress", "작업 중"], ["done", "완료"], ["rejected", "거절"], ["", "전체"]];
   app.innerHTML = `
     <section class="card" aria-labelledby="run-title">
@@ -266,6 +271,7 @@ function renderSuggest() {
     </section>
     <div class="filters">
       ${chips.map(([v, l]) => `<button class="chip ${filter.status === v ? "on" : ""}" data-status="${v}">${l} ${v ? data.suggestions.filter(s => s.status === v).length : data.suggestions.length}</button>`).join("")}
+      <select id="area" aria-label="영역"><option value="">모든 영역</option>${areas.map(a => `<option ${filter.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
       <select id="cat" aria-label="카테고리"><option value="">모든 카테고리</option>${cats.map(c => `<option ${filter.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
     </div>
     ${list.length ? list.map(x => suggestionCard(x)).join("") : `<div class="empty">해당하는 제안이 없습니다.</div>`}`;
@@ -909,6 +915,7 @@ app.addEventListener("click", async e => {
 });
 app.addEventListener("change", async e => {
   if (e.target.id === "cat") { filter.category = e.target.value; render(); }
+  if (e.target.id === "area") { filter.area = e.target.value; render(); }
   if (e.target.id === "period") setPeriod({ preset: e.target.value });
   if (e.target.id === "period-field") setPeriod({ field: e.target.value });
   if (e.target.id === "period-from") setPeriod({ from: e.target.value });

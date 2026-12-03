@@ -31,6 +31,7 @@ python3 -I {{DEVFLOW}}/bin/jira_fetch.py --config
 {
   "id": "S-YYYYMMDD-01",
   "title": "짧은 제목",
+  "area": "기능 영역 (예: 로그인, 결제, 상품상세. 여러 영역이면 공통. 기존 제안의 영역 이름을 재사용)",
   "project": "<repo 폴더 이름>",
   "category": "<categories 중 하나>",
   "priority": "high | medium | low",

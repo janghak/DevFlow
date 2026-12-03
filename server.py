@@ -288,6 +288,7 @@ SUGGEST_SCHEMA = {
         "type": "object",
         "properties": {
             "title": {"type": "string"},
+            "area": {"type": "string"},  # 기능 영역(화면·서비스 단위). 대시보드 영역 필터에 쓴다
             "category": {"type": "string"},  # enum 은 실행할 때 설정값으로 채운다
             "priority": {"type": "string", "enum": ["high", "medium", "low"]},
             "effort": {"type": "string", "enum": ["S", "M", "L"]},
@@ -303,10 +304,14 @@ SUGGEST_SCHEMA = {
                           "properties": {"summary": {"type": "string"}, "description": {"type": "string"}},
                           "required": ["summary", "description"]},
         },
-        "required": ["title", "category", "priority", "effort", "problem", "evidence", "proposal", "impact", "risk", "jiraDraft"],
+        "required": ["title", "area", "category", "priority", "effort", "problem", "evidence", "proposal", "impact", "risk", "jiraDraft"],
     }}},
     "required": ["items"],
 }
+
+
+AREA_RULE = ("area 는 제안이 속한 기능 영역 이름이다 (예: 로그인, 결제, 상품상세, 검색). 화면·서비스 단위로 짧게 쓰고, "
+             "여러 영역에 걸치면 '공통'. 기존 제안에 같은 영역이 있으면 그 이름을 그대로 쓴다.")
 
 
 def suggest_schema():
@@ -317,12 +322,13 @@ def suggest_schema():
 
 def build_prompt(scope, existing):
     rules = skill_rules(SKILL)
-    known = "\n".join(f"- {i.get('title')} ({', '.join(e.get('file', '') + ':' + str(e.get('line', '')) for e in i.get('evidence', []))})"
+    known = "\n".join(f"- [{i.get('area') or '-'}] {i.get('title')} ({', '.join(e.get('file', '') + ':' + str(e.get('line', '')) for e in i.get('evidence', []))})"
                       for i in existing) or "(없음)"
     return (
         "너는 /suggest 스킬을 대시보드에서 헤드리스로 실행 중이다. 아래 규칙 문서의 분석 기준을 따르되,\n"
         "**파일을 쓰거나 수정하지 말고** 결과를 구조화 출력(items 배열)으로만 반환한다. 저장, id, status, 날짜는 서버가 처리한다.\n"
-        "evidence 의 file 은 저장소 루트 기준 상대 경로, line 은 실제로 확인한 줄 번호여야 한다.\n\n"
+        "evidence 의 file 은 저장소 루트 기준 상대 경로, line 은 실제로 확인한 줄 번호여야 한다.\n"
+        f"{AREA_RULE}\n\n"
         f"[규칙 문서]\n{rules}\n\n"
         f"[이번 범위]\n{scope or '카테고리 하나를 골라 진행'}\n\n"
         f"[이미 있는 제안 — 같은 문제·같은 위치는 다시 만들지 않는다]\n{known}\n"
@@ -856,7 +862,7 @@ def run_codex_suggest(scope):
         prompt = ("코드를 읽기만 하고 개선 제안 3~8개를 생성한다. 코드 수정, 빌드, 브랜치 변경, "
                   "커밋, 푸시, PR 생성, Jira 접근은 하지 않는다. 티켓 초안만 작성하고 저장은 서버가 한다. "
                   "실제로 읽은 코드의 상대 경로와 줄 번호를 evidence에 넣는다. 근거 없는 일반론과 기존 제안 중복은 제외한다. "
-                  "한국어로 결과 JSON을 반환한다.\n"
+                  f"{AREA_RULE} 한국어로 결과 JSON을 반환한다.\n"
                   f"범위: {scope or '카테고리 하나를 골라 진행'}\n"
                   f"카테고리: {json.dumps(categories(), ensure_ascii=False)}\n"
                   f"기존 제안: {json.dumps(existing, ensure_ascii=False)}")
