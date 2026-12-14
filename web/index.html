@@ -343,6 +343,9 @@ function renderWork() {
 let jira = null, jiraFilter = "", jiraComp = "";
 try { jiraFilter = localStorage.getItem("devflow.jstatus") || ""; jiraComp = localStorage.getItem("devflow.jcomp") || ""; } catch {}
 function setJiraComp(v) { jiraComp = v; try { localStorage.setItem("devflow.jcomp", v); } catch {} }
+let jiraNoPostpone = false;
+try { jiraNoPostpone = localStorage.getItem("devflow.jnopostpone") === "1"; } catch {}
+const isPostponed = i => (i.components || []).some(c => c.toLowerCase() === "postpone");
 function setJiraFilter(v) { jiraFilter = v; try { localStorage.setItem("devflow.jstatus", v); } catch {} }
 // 생성일 기간: 마지막 선택을 이 브라우저에 기억 (저장소를 못 쓰면 기본값 '전체')
 let period = { field: "created", preset: "all", from: "", to: "" };
@@ -376,12 +379,14 @@ async function renderJira(refresh = false) {
   if (jiraFilter && !jira.items.some(i => i.status === jiraFilter)) setJiraFilter("");  // 기억한 상태가 목록에 없으면 전체로
   const comps = [...new Set(jira.items.flatMap(i => i.components || []))].sort();
   if (jiraComp && !comps.includes(jiraComp)) setJiraComp("");
-  const list = jira.items.filter(i => (!jiraFilter || i.status === jiraFilter) && (!jiraComp || (i.components || []).includes(jiraComp)));
+  const list = jira.items.filter(i => (!jiraFilter || i.status === jiraFilter) && (!jiraComp || (i.components || []).includes(jiraComp))
+    && !(jiraNoPostpone && isPostponed(i)));
   app.innerHTML = `
     <div class="filters">
       <button class="chip ${jiraFilter ? "" : "on"}" data-jstatus="">전체 ${jira.items.length}</button>
       ${statuses.map(st => `<button class="chip ${jiraFilter === st ? "on" : ""}" data-jstatus="${esc(st)}">${esc(st)} ${jira.items.filter(i => i.status === st).length}</button>`).join("")}
       ${comps.length ? `<select id="jcomp" aria-label="컴포넌트"><option value="">모든 컴포넌트</option>${comps.map(c => `<option value="${esc(c)}" ${jiraComp === c ? "selected" : ""}>${esc(c)} ${jira.items.filter(i => (i.components || []).includes(c)).length}</option>`).join("")}</select>` : ""}
+      ${jira.items.some(isPostponed) ? `<button class="chip ${jiraNoPostpone ? "on" : ""}" id="jnopostpone" aria-pressed="${jiraNoPostpone}">postpone 제외 ${jira.items.filter(isPostponed).length}</button>` : ""}
       <span class="spacer"></span>
       <button class="btn" id="jira-refresh">Jira 다시 불러오기</button>
     </div>
@@ -908,6 +913,11 @@ app.addEventListener("click", async e => {
   if (jr) return removeJob(Number(jr.dataset.jremove));
   const jchip = e.target.closest("[data-jstatus]");
   if (jchip) { setJiraFilter(jchip.dataset.jstatus); return renderJira(); }
+  if (e.target.id === "jnopostpone") {
+    jiraNoPostpone = !jiraNoPostpone;
+    try { localStorage.setItem("devflow.jnopostpone", jiraNoPostpone ? "1" : ""); } catch {}
+    return renderJira();
+  }
   if (e.target.id === "j-test") {
     const ok = await jiraCall("/api/jira/test");
     if (ok) document.getElementById("j-status").textContent = `연결 성공: ${ok.name || "확인됨"}`;
