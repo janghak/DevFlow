@@ -499,7 +499,7 @@ async function openChanges(key) {
     <p class="meta">브랜치 <code>${esc(c.branch)}</code>${c.current ? " · 작업 폴더에 체크아웃됨" : ""}${c.heldBy ? ` · <b>내 폴더(${esc(c.heldBy)})에 가져와 있음</b> — 빌드·커밋은 Android Studio 에서` : ""}${running ? " · 작업 중 (5초마다 갱신)" : ""} · 서브모듈 포인터 제외</p>
     ${!c.exists ? `<p>아직 이 티켓의 브랜치가 없습니다.</p>` : !c.sections.length ? `<p>변경 사항이 없습니다.</p>` : c.sections.map(s => {
       const files = [...s.diff.matchAll(/^diff --git a\/(.+?) b\//gm)].map(m => m[1]);
-      const stashRef = (s.title.match(/stash@\{\d+\}/) || [])[0];
+      const stashRef = s.stashSha;
       const off = busy() || jobs.queue.length ? "disabled" : "";
       const bring = `<button class="btn primary" data-bring="${esc(stashRef || "")}" ${off}>내 폴더로 가져오기</button>`;
       const action = stashRef ? `${bring}<button class="btn" data-restore="${esc(stashRef)}" ${off}>작업 폴더로 꺼내기</button>`
@@ -567,7 +567,7 @@ async function bringToMine(key, ref) {
 }
 
 async function restoreStash(key, ref) {
-  if (!confirm(`${key} 보관분(${ref})을 전용 작업 폴더로 꺼낼까요?\n작업 폴더가 ${key} 브랜치로 전환됩니다.`)) return;
+  if (!confirm(`${key} 보관분을 전용 작업 폴더로 꺼낼까요?\n작업 폴더가 ${key} 브랜치로 전환됩니다.`)) return;
   const r = await postJson("/api/stash/restore", { key, ref });
   if (r.error) return toast(r.error);
   toast("작업 폴더로 꺼냈습니다");

@@ -1065,10 +1065,10 @@ def ticket_changes(key):
             if os.path.exists(os.path.join(WORK_REPO, p)):
                 diff += git("diff", "--no-index", "--", "/dev/null", p).stdout
         sections.append({"title": "커밋 안 된 변경 (지금 작업 트리)", "note": "", "diff": diff})
-    for line in git("stash", "list").stdout.splitlines():
-        if f"devflow: {branch} (" in line:
-            ref = line.split(":", 1)[0]
-            sections.append({"title": f"보관된 변경 ({ref})",
+    for line in git("stash", "list", "--format=%gd%x00%H%x00%gs").stdout.splitlines():
+        ref, sha, subject = line.split("\0", 2)
+        if f"devflow: {branch} (" in subject:
+            sections.append({"title": f"보관된 변경 ({ref})", "stashSha": sha,
                              "note": f"되살리기: git switch {branch} 후 git stash pop {ref}",
                              "diff": git("stash", "show", "-p", "--include-untracked", ref).stdout})
     held = held_elsewhere(branch)
@@ -1306,7 +1306,16 @@ def setup_run(body):
 
 # ---------- 커밋·푸시·PR (대시보드에서 사용자가 버튼으로 요청할 때만) ----------
 # AI 작업은 커밋·푸시를 못 한다. 여기 코드는 사용자가 변경 내용을 보고 직접 누른 경우에만 서버가 git 을 실행한다.
-STASH_REF_RE = re.compile(r"stash@\{\d+\}")
+STASH_SHA_RE = re.compile(r"[0-9a-f]{40}")
+
+
+def devflow_stash(sha, branch):
+    """보관분을 해시로 찾아 지금의 stash@{n} 을 준다. 순번은 두 폴더 어디서든 stash 를 넣고 빼면 밀린다."""
+    for line in git("stash", "list", "--format=%gd%x00%H%x00%gs").stdout.splitlines():
+        ref, h, subject = line.split("\0", 2)
+        if h == sha and f"devflow: {branch} (" in subject:
+            return ref
+    return None
 
 
 def checked_out_branch(key):
@@ -1401,14 +1410,14 @@ def restore_stash(body):
     """다음 작업으로 넘어가며 보관된 티켓 수정을 작업 폴더로 다시 꺼낸다 (그 티켓 브랜치로 전환 + stash pop)."""
     key = str(body.get("key") or "").strip().upper()
     ref = str(body.get("ref") or "")
-    if not KEY_RE.match(key) or not STASH_REF_RE.fullmatch(ref):
+    if not KEY_RE.match(key) or not STASH_SHA_RE.fullmatch(ref):
         return 400, {"error": "잘못된 요청"}
     if anything_running():
         return 409, {"error": "작업이 실행 중이거나 대기 중이라 지금은 꺼낼 수 없습니다"}
     branch = branch_prefix() + key
-    entry = next((l for l in git("stash", "list").stdout.splitlines() if l.startswith(ref + ":")), "")
-    if f"devflow: {branch} (" not in entry:
-        return 400, {"error": "이 티켓의 devflow 보관분이 아닙니다. 새로고침 후 다시 시도하세요"}
+    ref = devflow_stash(ref, branch)
+    if not ref:
+        return 400, {"error": "이 티켓의 devflow 보관분을 찾지 못했습니다 (이미 꺼냈거나 지워짐). 새로고침하세요"}
     if git("diff", "--name-only", "HEAD", "--ignore-submodules=all").stdout.strip():
         return 400, {"error": "작업 폴더에 다른 티켓의 수정이 남아 있습니다. 그 티켓을 먼저 커밋하거나 보관하세요"}
     before = untracked()
@@ -1437,7 +1446,7 @@ def bring_to_mine(body):
     """사용자가 누를 때만: 티켓 작업을 내 소스 폴더(REPO)로 옮긴다. 작업 폴더는 그 브랜치에서 떼어 둔다."""
     key = str(body.get("key") or "").strip().upper()
     ref = str(body.get("ref") or "")
-    if not KEY_RE.match(key) or (ref and not STASH_REF_RE.fullmatch(ref)):
+    if not KEY_RE.match(key) or (ref and not STASH_SHA_RE.fullmatch(ref)):
         return 400, {"error": "잘못된 요청"}
     if anything_running():
         return 409, {"error": "작업이 실행 중이거나 대기 중이라 지금은 가져올 수 없습니다. 대기열이 끝난 뒤 다시 누르세요"}
@@ -1448,10 +1457,10 @@ def bring_to_mine(body):
     if mine("status", "--porcelain", "-uno", "--ignore-submodules=all").stdout.strip():
         return 400, {"error": f"내 소스 폴더({REPO})에 커밋 안 된 수정이 있습니다. 커밋하거나 보관한 뒤 다시 누르세요"}
     if ref:
-        entry = next((l for l in git("stash", "list").stdout.splitlines() if l.startswith(ref + ":")), "")
-        if f"devflow: {branch} (" not in entry:
-            return 400, {"error": "이 티켓의 devflow 보관분이 아닙니다. 새로고침 후 다시 시도하세요"}
-    moved = False
+        ref = devflow_stash(ref, branch)
+        if not ref:
+            return 400, {"error": "이 티켓의 devflow 보관분을 찾지 못했습니다 (이미 꺼냈거나 지워짐). 새로고침하세요"}
+    moved = detached = False
     if git("branch", "--show-current").stdout.strip() == branch:
         if ref:
             return 400, {"error": "작업 폴더에 이 티켓이 꺼내져 있습니다. '커밋 안 된 변경' 쪽 버튼을 쓰세요"}
@@ -1464,10 +1473,12 @@ def bring_to_mine(body):
             ref, moved = "stash@{0}", True
             devflow_untracked.clear()
         git("switch", "--detach")  # 같은 브랜치는 두 폴더가 동시에 체크아웃할 수 없다
+        detached = True
 
     def undo():  # 내 폴더로 못 옮겼으면 작업 폴더를 원래대로
-        if moved:
+        if detached:
             git("switch", branch)
+        if moved:
             git("stash", "pop", ref)
 
     r = mine("switch", branch)
@@ -1614,10 +1625,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(*commit_preview(str(body.get("key") or "").strip().upper()))
         if self.path == "/api/commit":
             return self.send(*commit_run(body))
-        if self.path == "/api/stash/restore":
-            return self.send(*restore_stash(body))
-        if self.path == "/api/bring":
-            return self.send(*bring_to_mine(body))
+        if self.path in ("/api/stash/restore", "/api/bring"):
+            code, r = (restore_stash if self.path == "/api/stash/restore" else bring_to_mine)(body)
+            if code != 200:  # 거절 이유가 화면 토스트로만 보여서 서버 로그에도 남긴다
+                print(f"{self.path} {body.get('key')} -> {code}: {r.get('error')}", file=sys.stderr, flush=True)
+            return self.send(code, r)
         if self.path == "/api/project/candidates":
             return self.send(*find_candidates())
         if self.path == "/api/project/pick":
