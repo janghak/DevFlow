@@ -28,7 +28,8 @@ BASE_RE = re.compile(r"https://[a-z0-9-]+\.atlassian\.net")
 ENV_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
 ENV_KEYS = ("JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_BASE_URL", "JIRA_PROJECTS", "DEVFLOW_REPO", "DEVFLOW_WORK_REPO", "DEVFLOW_ENGINE", "DEVFLOW_BRANCH_PREFIX",
             "DEVFLOW_BASE_REF", "DEVFLOW_CATEGORIES", "JIRA_HIGHLIGHT",
-            "DEVFLOW_BUILD_CMD", "DEVFLOW_COMMIT_TEMPLATE", "DEVFLOW_PR_URL")
+            "DEVFLOW_BUILD_CMD", "DEVFLOW_COMMIT_TEMPLATE", "DEVFLOW_PR_URL",
+            "DEVFLOW_AVD", "DEVFLOW_INSTALL_CMD", "DEVFLOW_DEEPLINK_PREFIXES")
 DEFAULT_BASE_REF = "origin/main"
 DEFAULT_CATEGORIES = ["UI 전환", "아키텍처", "모듈·빌드", "안정성·크래시", "성능", "deprecated API", "접근성", "코드 정리"]
 
