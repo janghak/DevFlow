@@ -247,24 +247,8 @@ function caseCard(w, index, total) {
         <dt>확인</dt><dd>${esc((w.verification || []).join("\n") || "-")}</dd>
         <dt>파일</dt><dd>${(w.files || []).map(f => `<code>${esc(f)}</code>`).join("<br>") || "-"}</dd>
       </dl>
-      ${deviceHtml(w.key, w.device)}
     </details>
   </article>`;
-}
-
-const VERDICT = { before: { yes: "재현됨", no: "재현 안 됨", unknown: "판단 불가" }, after: { yes: "고쳐짐", no: "여전히 재현됨", unknown: "판단 불가" } };
-function deviceHtml(key, d) {
-  if (!d) return "";
-  if (!d.link) return `<p class="meta">${esc(d.skipped || "기기 재현 안 함")}</p>`;
-  const round = (phase, label) => {
-    const r = d[phase];
-    if (!r) return "";
-    return `<div style="flex:1;min-width:220px"><b>${label}</b> · <span class="badge ${r.verdict === "yes" ? (phase === "after" ? "b-app" : "b-ax") : ""}">${esc(VERDICT[phase][r.verdict] || r.verdict)}</span> <span class="meta">${esc(r.at || "")}</span>
-      <div class="meta" style="margin:4px 0">${esc(r.note || "")}</div>
-      <div style="display:flex;gap:6px">${(r.shots || []).map(s => `<a href="/shots/${esc(key)}/${esc(s)}" target="_blank" rel="noopener"><img src="/shots/${esc(key)}/${esc(s)}" alt="${label} 스크린샷 ${esc(s)}" style="width:110px;border:1px solid var(--line);border-radius:6px"></a>`).join("")}</div></div>`;
-  };
-  return `<section style="margin-top:10px"><div class="meta">기기 재현·검증 · 딥링크 <code>${esc(d.link)}</code></div>
-    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:6px">${round("before", "수정 전 (재현)")}${round("after", "수정 후 (검증)")}</div></section>`;
 }
 
 function renderToday() {
@@ -454,7 +438,6 @@ async function renderJira(refresh = false) {
           <button class="btn primary" data-job="work:${esc(i.key)}"${jira.highlight?.includes(i.project) ? ` style="background:var(--bad);border-color:var(--bad)"` : ""}>작업 시작</button>
           <button class="btn" data-job="analyze:${esc(i.key)}">분석만</button>
           ${i.hasBranch ? `<button class="btn" data-changes="${esc(i.key)}">변경 내용</button>` : ""}
-          <button class="btn" data-deeplink="${esc(i.key)}" title="${esc(i.deeplink || "작업 전 재현·작업 후 검증에 쓸 딥링크")}">${i.deeplink ? "재현 딥링크 ✓" : "재현 딥링크"}</button>
         </div>
       </div>`).join("") : (jira.error ? "" : `<div class="empty">미완료 티켓이 없습니다.</div>`)}`;
   showJobs();
@@ -463,7 +446,7 @@ async function renderJira(refresh = false) {
 // ---------- 작업 대기열·진행 상태 ----------
 let jobs = { current: { status: "idle" }, queue: [], history: [] }, jobsTimer = null;
 const MODE = { work: "작업", analyze: "분석" };
-const PHASES = { work: ["티켓 읽기", "브랜치 준비", "기기 재현", "코드 분석", "코드 수정", "빌드 확인", "기기 검증", "작업 기록"], analyze: ["티켓 읽기", "코드 분석"] };
+const PHASES = { work: ["티켓 읽기", "브랜치 준비", "코드 분석", "코드 수정", "빌드 확인", "작업 기록"], analyze: ["티켓 읽기", "코드 분석"] };
 const busy = () => jobs.current.status === "running";
 
 function jobButtons() {
@@ -535,7 +518,6 @@ async function openChanges(key) {
   const running = busy() && jobs.current.key === key && jobs.current.mode === "work";
   body.innerHTML = `
     <p class="meta">브랜치 <code>${esc(c.branch)}</code>${c.current ? " · 작업 폴더에 체크아웃됨" : ""}${c.heldBy ? ` · <b>내 폴더(${esc(c.heldBy)})에 가져와 있음</b> — 빌드·커밋은 Android Studio 에서` : ""}${running ? " · 작업 중 (5초마다 갱신)" : ""} · 서브모듈 포인터 제외</p>
-    ${deviceHtml(key, c.device)}
     ${!c.exists ? `<p>아직 이 티켓의 브랜치가 없습니다.</p>` : !c.sections.length ? `<p>변경 사항이 없습니다.</p>` : c.sections.map(s => {
       const files = [...s.diff.matchAll(/^diff --git a\/(.+?) b\//gm)].map(m => m[1]);
       const stashRef = s.stashSha;
@@ -732,14 +714,6 @@ async function renderProject(state) {
       <dd><input id="p-base" style="width:100%" placeholder="origin/develop" value="${esc(p.baseRef)}"></dd>
       <dt><label for="p-build">빌드 확인 명령</label></dt>
       <dd><input id="p-build" style="width:100%" placeholder="예: ./gradlew :app:compileDebugKotlin -q (비우면 작업 때 자동 판단)" value="${esc(p.buildCmd)}"></dd>
-      <dt><label for="p-avd">재현용 에뮬레이터</label></dt>
-      <dd><input id="p-avd" list="p-avds" style="width:100%" placeholder="AVD 이름 (비우면 기기 재현·검증 안 함)" value="${esc(p.avd || "")}">
-        <datalist id="p-avds">${(p.avds || []).map(a => `<option value="${esc(a)}">`).join("")}</datalist>
-        <div class="meta">창 없이 띄워 둡니다 (포트 5584). 앱 로그인 등은 이 AVD 에서 한 번 직접 해 두세요.</div></dd>
-      <dt><label for="p-install">설치 명령</label></dt>
-      <dd><input id="p-install" style="width:100%" placeholder="예: ./gradlew :app:installQaDebug" value="${esc(p.installCmd || "")}"></dd>
-      <dt><label for="p-deeplink">딥링크 접두어</label></dt>
-      <dd><input id="p-deeplink" style="width:100%" placeholder="쉼표 구분, 티켓 본문에서 이걸로 시작하는 주소를 딥링크로 씀" value="${esc(p.deeplinkPrefixes || "")}"></dd>
       <dt><label for="p-commit">커밋 메시지 형식</label></dt>
       <dd><textarea id="p-commit" rows="4" style="width:100%;font:12px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--surface);color:var(--text)" placeholder="{type}: {title} ({key})&#10;&#10;{changes}">${esc(p.commitTemplate)}</textarea>
         <div class="meta">쓸 수 있는 값: {title} {key} {url} {type} {changes} · 비우면 위 기본 형식</div></dd>
@@ -920,8 +894,7 @@ app.addEventListener("click", async e => {
       ? await projectCall("/api/project", { repo: document.getElementById("p-repo").value.trim(), branchPrefix: document.getElementById("p-prefix").value.trim(),
           baseRef: document.getElementById("p-base").value.trim(), categories: document.getElementById("p-cats").value.trim(),
           buildCmd: document.getElementById("p-build").value.trim(), commitTemplate: document.getElementById("p-commit").value,
-          prUrl: document.getElementById("p-pr").value.trim(), avd: document.getElementById("p-avd").value.trim(),
-          installCmd: document.getElementById("p-install").value.trim(), deeplinkPrefixes: document.getElementById("p-deeplink").value.trim() })
+          prUrl: document.getElementById("p-pr").value.trim() })
       : await projectCall("/api/project/setup", {});
     btn.disabled = false;
     if (!r) return setPanel("");
@@ -949,22 +922,6 @@ app.addEventListener("click", async e => {
   }
   const jr = e.target.closest("[data-jremove]");
   if (jr) return removeJob(Number(jr.dataset.jremove));
-  const dl = e.target.closest("[data-deeplink]");
-  if (dl) {
-    const key = dl.dataset.deeplink, item = jira.items.find(i => i.key === key);
-    dl.outerHTML = `<input data-dlinput="${esc(key)}" aria-label="${esc(key)} 재현 딥링크" style="min-width:280px" placeholder="재현 딥링크 (비우고 저장하면 지움)" value="${esc(item?.deeplink || "")}"><button class="btn" data-dlsave="${esc(key)}">저장</button>`;
-    return document.querySelector(`[data-dlinput="${CSS.escape(key)}"]`)?.focus();
-  }
-  const ds = e.target.closest("[data-dlsave]");
-  if (ds) {
-    const key = ds.dataset.dlsave, item = jira.items.find(i => i.key === key);
-    const link = document.querySelector(`[data-dlinput="${CSS.escape(key)}"]`).value;
-    const r = await postJson("/api/deeplink", { key, link: link.trim() });
-    if (r.error) return toast(r.error);
-    item.deeplink = r.link || null;
-    toast(r.link ? "딥링크를 저장했습니다" : "딥링크를 지웠습니다");
-    return renderJira();
-  }
   const jchip = e.target.closest("[data-jstatus]");
   if (jchip) { setJiraFilter(jchip.dataset.jstatus); return renderJira(); }
   if (e.target.id === "jnopostpone") {
