@@ -1047,13 +1047,20 @@ def work_branches():
     return {b[len(prefix):] for b in out.split()}
 
 
+def change_reason(key):
+    """변경 내용 팝업의 수정 이유: 분석 결과, 없으면 작업 기록의 현상·원인·수정·메모."""
+    log = read_json(os.path.join(WORKLOG, f"{key}.json"), {})
+    return {"analysis": read_text(analysis_path(key)),
+            "reason": {k: log[k] for k in ("problem", "cause", "change", "note") if isinstance(log.get(k), str) and log[k]}}
+
+
 def ticket_changes(key):
     """티켓 브랜치의 변경: 커밋된 것 + (현재 브랜치면) 작업 트리 + devflow 가 보관한 stash."""
     if not KEY_RE.match(key):
         return 400, {"error": "Jira 키 형식이 아닙니다"}
     branch = branch_prefix() + key
     if git("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode != 0:
-        return 200, {"key": key, "branch": branch, "exists": False, "sections": []}
+        return 200, {"key": key, "branch": branch, "exists": False, "sections": [], **change_reason(key)}
     current = git("branch", "--show-current").stdout.strip()
     sections = []
     log = git("log", "--oneline", f"{base_ref()}..{branch}").stdout.strip()
@@ -1084,7 +1091,7 @@ def ticket_changes(key):
         s["truncated"] = len(s["diff"]) > DIFF_LIMIT
         s["diff"] = s["diff"][:DIFF_LIMIT]
     return 200, {"key": key, "branch": branch, "exists": True, "current": current == branch,
-                 "heldBy": held, "sections": sections}
+                 "heldBy": held, "sections": sections, **change_reason(key)}
 
 
 # ---------- 소스 프로젝트 설정 (경로 선택·전용 작업 폴더 만들기) ----------
