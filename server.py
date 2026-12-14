@@ -248,7 +248,7 @@ def my_issues(query=""):
         return 400, {"error": "설정 탭에서 Jira 이메일과 토큰을 먼저 저장하세요"}
     projects = [p for p in parse_projects(cfg["JIRA_PROJECTS"]) if PROJECT_RE.fullmatch(p)]
     q = urllib.parse.urlencode({"jql": mine_jql(projects, start, end, field), "maxResults": 100,
-                                "fields": "summary,status,issuetype,priority,updated,created,project,parent"})
+                                "fields": "summary,status,issuetype,priority,updated,created,project,parent,components"})
     try:
         res = jf.request(f"{cfg['JIRA_BASE_URL']}/rest/api/3/search/jql?{q}",
                          jf.basic_auth(cfg["JIRA_EMAIL"], cfg["JIRA_API_TOKEN"]))
@@ -270,6 +270,7 @@ def my_issues(query=""):
             "priority": (f.get("priority") or {}).get("name", ""),
             "project": (f.get("project") or {}).get("key", ""),
             "parent": (f.get("parent") or {}).get("key"),
+            "components": [c.get("name", "") for c in f.get("components") or []],
             "updated": (f.get("updated") or "")[:10],
             "created": (f.get("created") or "")[:10],
             "hasWorklog": i["key"] in worked,

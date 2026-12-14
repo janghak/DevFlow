@@ -340,8 +340,9 @@ function renderWork() {
 }
 
 // ---------- 내 Jira ----------
-let jira = null, jiraFilter = "";
-try { jiraFilter = localStorage.getItem("devflow.jstatus") || ""; } catch {}
+let jira = null, jiraFilter = "", jiraComp = "";
+try { jiraFilter = localStorage.getItem("devflow.jstatus") || ""; jiraComp = localStorage.getItem("devflow.jcomp") || ""; } catch {}
+function setJiraComp(v) { jiraComp = v; try { localStorage.setItem("devflow.jcomp", v); } catch {} }
 function setJiraFilter(v) { jiraFilter = v; try { localStorage.setItem("devflow.jstatus", v); } catch {} }
 // 생성일 기간: 마지막 선택을 이 브라우저에 기억 (저장소를 못 쓰면 기본값 '전체')
 let period = { field: "created", preset: "all", from: "", to: "" };
@@ -373,11 +374,14 @@ async function renderJira(refresh = false) {
   }
   const statuses = [...new Set(jira.items.map(i => i.status))];
   if (jiraFilter && !jira.items.some(i => i.status === jiraFilter)) setJiraFilter("");  // 기억한 상태가 목록에 없으면 전체로
-  const list = jira.items.filter(i => !jiraFilter || i.status === jiraFilter);
+  const comps = [...new Set(jira.items.flatMap(i => i.components || []))].sort();
+  if (jiraComp && !comps.includes(jiraComp)) setJiraComp("");
+  const list = jira.items.filter(i => (!jiraFilter || i.status === jiraFilter) && (!jiraComp || (i.components || []).includes(jiraComp)));
   app.innerHTML = `
     <div class="filters">
       <button class="chip ${jiraFilter ? "" : "on"}" data-jstatus="">전체 ${jira.items.length}</button>
       ${statuses.map(st => `<button class="chip ${jiraFilter === st ? "on" : ""}" data-jstatus="${esc(st)}">${esc(st)} ${jira.items.filter(i => i.status === st).length}</button>`).join("")}
+      ${comps.length ? `<select id="jcomp" aria-label="컴포넌트"><option value="">모든 컴포넌트</option>${comps.map(c => `<option value="${esc(c)}" ${jiraComp === c ? "selected" : ""}>${esc(c)} ${jira.items.filter(i => (i.components || []).includes(c)).length}</option>`).join("")}</select>` : ""}
       <span class="spacer"></span>
       <button class="btn" id="jira-refresh">Jira 다시 불러오기</button>
     </div>
@@ -406,6 +410,7 @@ async function renderJira(refresh = false) {
         <div class="meta">
           <span class="badge b-status">${esc(i.status)}</span>
           <span class="badge">${esc(i.type)}</span>
+          ${(i.components || []).map(c => `<span class="badge">${esc(c)}</span>`).join("")}
           ${i.priority ? `<span>${esc(i.priority)}</span>` : ""}
           ${i.hasWorklog ? `<span class="badge b-app">작업 기록 있음</span>` : ""}
           ${i.analysis ? `<span class="badge b-ax">분석 있음</span>` : ""}
@@ -938,6 +943,7 @@ app.addEventListener("toggle", e => {
 app.addEventListener("change", async e => {
   if (e.target.id === "cat") { filter.category = e.target.value; render(); }
   if (e.target.id === "area") { filter.area = e.target.value; render(); }
+  if (e.target.id === "jcomp") { setJiraComp(e.target.value); renderJira(); }
   if (e.target.id === "period") setPeriod({ preset: e.target.value });
   if (e.target.id === "period-field") setPeriod({ field: e.target.value });
   if (e.target.id === "period-from") setPeriod({ from: e.target.value });
